@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ultron">
+<meta name="theme-color" content="#05070d">
+<title>ULTRON</title>
+<style>
+:root{--bg:#05070d;--panel:rgba(14,22,38,.72);--line:rgba(0,229,255,.25);--cyan:#00e5ff;--amber:#ffb300;--green:#00ff9d;--red:#ff3b5c;--text:#cfe8ff;--dim:#6d86a6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#0b1a33,#05070d 60%);color:var(--text);font-family:ui-monospace,Menlo,monospace;min-height:100vh;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+body:after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
+h1{letter-spacing:.5em;font-weight:400;color:var(--cyan);text-shadow:0 0 14px var(--cyan);text-align:center;margin:18px 0 2px}
+.sub{text-align:center;color:var(--dim);font-size:11px;letter-spacing:.3em;margin-bottom:14px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.tab{flex:0 0 auto;padding:8px 12px;border:1px solid var(--line);border-radius:6px;color:var(--dim);background:var(--panel);font-size:12px}
+.tab.on{color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 12px rgba(0,229,255,.35)}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:14px;margin:12px 0;backdrop-filter:blur(8px)}
+.row{display:flex;justify-content:space-between;align-items:center}
+.price{font-size:30px;color:#fff}
+.dot{width:18px;height:18px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:middle}
+.buy{background:var(--green);box-shadow:0 0 16px var(--green)}
+.hold{background:var(--amber);box-shadow:0 0 16px var(--amber)}
+.avoid{background:var(--red);box-shadow:0 0 16px var(--red)}
+.verdict{font-size:18px;letter-spacing:.15em}
+ul{padding-left:18px;color:var(--dim);font-size:13px;line-height:1.7}
+canvas{width:100%;height:170px;display:block}
+.news a{color:var(--text);text-decoration:none;display:block;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.small{font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+<h1>ULTRON</h1>
+<div class="sub">SIGNAL ENGINE // YEAR 2083</div>
+<div class="tabs" id="tabs"></div>
+<div class="card"><div class="row"><div><div class="small" id="name"></div><div class="price" id="price">--</div><div class="small" id="chg"></div></div><div class="verdict"><span class="dot" id="dot"></span><span id="verdict">SCANNING</span></div></div></div>
+<div class="card"><div class="small">90 DAY PRICE</div><canvas id="chart"></canvas></div>
+<div class="card"><div class="small">WHY ULTRON SAYS THIS</div><ul id="why"></ul><div class="small" id="score"></div></div>
+<div class="card news"><div class="small">NEWS FEED</div><div id="news">loading...</div></div>
+<div class="small" style="text-align:center;margin:18px 0">Signals are not advice. Never risk money you cannot afford to lose.</div>
+<script>
+const COINS=[['bitcoin','BTC'],['ethereum','ETH'],['solana','SOL'],['ripple','XRP'],['dogecoin','DOGE'],['litecoin','LTC'],['binancecoin','BNB'],['cardano','ADA'],['chainlink','LINK']];
+let cur=0;
+const $=id=>document.getElementById(id);
+function sma(a,n){return a.slice(-n).reduce((x,y)=>x+y,0)/Math.min(n,a.length)}
+function ema(a,n){const k=2/(n+1);let e=a[0];const out=[e];for(let i=1;i<a.length;i++){e=a[i]*k+e*(1-k);out.push(e)}return out}
+function rsi(a,n=14){let g=0,l=0;for(let i=a.length-n;i<a.length;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}return l===0?100:100-100/(1+g/l)}
+function macd(a){const e12=ema(a,12),e26=ema(a,26);const m=e12.map((v,i)=>v-e26[i]);const s=ema(m,9);return{m:m[m.length-1],s:s[s.length-1]}}
+function vol(a){const r=[];for(let i=a.length-14;i<a.length;i++)r.push(Math.log(a[i]/a[i-1]));const mu=r.reduce((x,y)=>x+y,0)/r.length;return Math.sqrt(r.reduce((x,y)=>x+(y-mu)**2,0)/r.length)}
+function analyze(p){
+ const last=p[p.length-1];let score=0;const why=[];
+ const s20=sma(p,20),s50=sma(p,50);
+ if(last>s50&&s20>s50){score+=2;why.push('Trend up: price and 20 day average are above the 50 day')}
+ else if(last<s50&&s20<s50){score-=2;why.push('Trend down: price and 20 day average are below the 50 day')}
+ else why.push('Trend mixed: no clear direction');
+ const r=rsi(p);
+ if(r<30){score+=1;why.push('RSI '+r.toFixed(0)+': oversold, bounce possible')}
+ else if(r>72){score-=1;why.push('RSI '+r.toFixed(0)+': overheated, pullback risk')}
+ else why.push('RSI '+r.toFixed(0)+': neutral');
+ const m=macd(p);
+ if(m.m>m.s){score+=1;why.push('Momentum rising (MACD above signal)')}else{score-=1;why.push('Momentum fading (MACD below signal)')}
+ const wk=(last/p[p.length-8]-1)*100;
+ if(wk<-12){score-=2;why.push('Down '+Math.abs(wk).toFixed(0)+'% this week: actively dropping')}
+ else if(wk>12){why.push('Up '+wk.toFixed(0)+'% this week: strong run, chasing is risky')}
+ const v=vol(p)*100;
+ if(v>5){score-=1;why.push('Volatility very high ('+v.toFixed(1)+'% daily swings)')}
+ return{score,why,last};
+}
+function draw(p){
+ const c=$('chart'),d=window.devicePixelRatio||1;c.width=c.clientWidth*d;c.height=c.clientHeight*d;
+ const x=c.getContext('2d');x.scale(d,d);const w=c.clientWidth,h=c.clientHeight;
+ const mn=Math.min(...p),mx=Math.max(...p);
+ x.strokeStyle='#00e5ff';x.lineWidth=2;x.shadowColor='#00e5ff';x.shadowBlur=8;x.beginPath();
+ p.forEach((v,i)=>{const X=i/(p.length-1)*w,Y=h-(v-mn)/(mx-mn||1)*(h-10)-5;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke();
+}
+async function load(){
+ const [id,sym]=COINS[cur];
+ $('name').textContent=sym+' // '+id.toUpperCase();$('verdict').textContent='SCANNING';$('dot').className='dot';
+ try{
+  const r=await fetch('https://api.coingecko.com/api/v3/coins/'+id+'/market_chart?vs_currency=usd&days=90&interval=daily');
+  const j=await r.json();const p=j.prices.map(x=>x[1]);
+  const a=analyze(p);
+  $('price').textContent='$'+a.last.toLocaleString(undefined,{maximumFractionDigits:a.last<1?4:2});
+  const day=(a.last/p[p.length-2]-1)*100;
+  $('chg').textContent=(day>=0?'+':'')+day.toFixed(2)+'% 24H';$('chg').style.color=day>=0?'#00ff9d':'#ff3b5c';
+  let cls='hold',txt='HOLD / WAIT';
+  if(a.score>=3){cls='buy';txt='BUY ZONE'}else if(a.score<=-2){cls='avoid';txt='AVOID'}
+  $('dot').className='dot '+cls;$('verdict').textContent=txt;
+  $('why').innerHTML=a.why.map(t=>'<li>'+t+'</li>').join('');
+  $('score').textContent='Signal score '+a.score+' (range about -6 to +4)';
+  draw(p);
+ }catch(e){$('price').textContent='offline';$('why').innerHTML='<li>Could not reach price data. Check your connection and retry.</li>'}
+ loadNews(sym);
+}
+async function loadNews(sym){
+ try{
+  const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent('https://cointelegraph.com/rss'));
+  const j=await r.json();
+  $('news').innerHTML=j.items.slice(0,8).map(i=>'<a href="'+i.link+'" target="_blank">'+i.title+'</a>').join('');
+ }catch(e){$('news').textContent='News unavailable right now.'}
+}
+COINS.forEach((c,i)=>{const t=document.createElement('div');t.className='tab'+(i===0?' on':'');t.textContent=c[1];t.onclick=()=>{cur=i;document.querySelectorAll('.tab').forEach((x,j)=>x.classList.toggle('on',j===i));load()};$('tabs').appendChild(t)});
+load();setInterval(load,120000);
+</script>
+</body>
+</html>
