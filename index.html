@@ -178,21 +178,26 @@ function backtest(p){
  return{buys,wins,avg:buys?sum/buys:0};
 }
 
-/* ===== LIVE FEED (Binance websocket) ===== */
+/* ===== LIVE FEED (Coinbase websocket, works in the US) ===== */
 function connect(){
  if(S.ws){try{S.ws.onclose=null;S.ws.close()}catch(e){}}
- const streams=COINS.map(c=>c.pair+'@ticker').join('/');
- const ws=new WebSocket('wss://stream.binance.com:9443/stream?streams='+streams);
+ const ids=COINS.map(c=>c.sym+'-USD');
+ const ws=new WebSocket('wss://ws-feed.exchange.coinbase.com');
  S.ws=ws;
- ws.onopen=()=>{$('pulse').classList.add('on');$('feed').textContent='LIVE'};
+ ws.onopen=()=>{
+  ws.send(JSON.stringify({type:'subscribe',product_ids:ids,channels:['ticker']}));
+  $('pulse').classList.add('on');$('feed').textContent='LIVE';
+ };
  ws.onclose=()=>{$('pulse').classList.remove('on');$('feed').textContent='RECONNECTING';setTimeout(connect,3000)};
  ws.onerror=()=>{try{ws.close()}catch(e){}};
  ws.onmessage=ev=>{
-  let d;try{d=JSON.parse(ev.data).data}catch(e){return}
-  if(!d||!d.s)return;
-  const c=COINS.find(x=>x.pair===d.s.toLowerCase());if(!c)return;
-  const px=parseFloat(d.c),prev=S.live[c.sym];
-  S.live[c.sym]=px;S.hi[c.sym]=parseFloat(d.h);S.lo[c.sym]=parseFloat(d.l);S.open[c.sym]=parseFloat(d.o);
+  let d;try{d=JSON.parse(ev.data)}catch(e){return}
+  if(!d||d.type!=='ticker'||!d.product_id)return;
+  const c=COINS.find(x=>x.sym+'-USD'===d.product_id);if(!c)return;
+  const px=parseFloat(d.price),prev=S.live[c.sym];
+  if(!isFinite(px))return;
+  S.live[c.sym]=px;
+  S.hi[c.sym]=parseFloat(d.high_24h);S.lo[c.sym]=parseFloat(d.low_24h);S.open[c.sym]=parseFloat(d.open_24h);
   tabPrice(c,px);
   if(COINS[S.cur].sym===c.sym)render(px,prev);
  };
