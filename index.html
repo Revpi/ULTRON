@@ -60,6 +60,15 @@ li::marker{color:var(--cyan)}
 .foot{text-align:center;font-size:10px;color:var(--dim);margin:18px 0;line-height:1.6}
 .buy{color:var(--green)}.hold{color:var(--amber)}.avoid{color:var(--red)}
 .news a small{display:flex;justify-content:space-between;gap:10px}
+ .tf{display:flex;gap:6px;margin-bottom:10px}
+.tf span{flex:1;text-align:center;padding:7px 0;border:1px solid var(--line);font-size:11px;letter-spacing:.1em;color:var(--dim)}
+.tf span.on{color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px rgba(0,229,255,.4) inset}
+.chartwrap{position:relative;overflow:hidden}
+.whale{position:absolute;left:100%;white-space:nowrap;display:flex;align-items:center;pointer-events:none;animation:swim 7s linear forwards}
+.whale svg{display:block;filter:drop-shadow(0 0 5px rgba(120,190,255,.55));animation:bob 1.1s ease-in-out infinite}
+.whale b{margin-left:8px;font-size:12px;font-weight:600;color:#00ff9d;text-shadow:0 0 8px #00ff9d}
+@keyframes bob{50%{transform:translateY(2px)}}
+@keyframes swim{0%{transform:translateX(0) scale(1);opacity:0}10%{opacity:1}68%{transform:translateX(-62vw) scale(1);opacity:1}100%{transform:translateX(-80vw) translateY(8px) scale(.55);opacity:0}}
  #motionbtn{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:9;padding:10px 18px;border:1px solid var(--cyan);background:rgba(2,4,10,.85);color:var(--cyan);font:11px ui-monospace,monospace;letter-spacing:.25em;border-radius:3px;box-shadow:0 0 14px rgba(0,229,255,.45)}
 </style>
 </head>
@@ -110,7 +119,8 @@ li::marker{color:var(--cyan)}
 </div>
 </div> 
 <div class="card" data-t="90 DAY TRACE">
-<canvas id="chart" class="chartcv"></canvas>
+<div class="tf" id="tf"></div>
+<div class="chartwrap" id="chartwrap"><canvas id="chart" class="chartcv"></canvas></div>
 </div>
 
 <div class="card" data-t="WHY ULTRON SAYS THIS">
@@ -214,7 +224,8 @@ function connect(){
   if(!isFinite(px))return;
   S.live[c.sym]=px;
   S.hi[c.sym]=parseFloat(d.high_24h);S.lo[c.sym]=parseFloat(d.low_24h);S.open[c.sym]=parseFloat(d.open_24h);
-    m1Tick(c.sym,px);
+     if(d.side==='buy'){const sz=parseFloat(d.last_size);if(isFinite(sz)&&sz*px>=WHALE[c.sym])whaleBuy(c.sym,sz*px)}
+  m1Tick(c.sym,px);
   tabPrice(c,px);
   if(COINS[S.cur].sym===c.sym)render(px,prev);
  };
@@ -266,7 +277,73 @@ function refreshDials(sym){
  const m=m1Score(sym);
  if(m)paintDial('arc2','dialnum2','verdict2',m.score||0,m.warm);
 }
-/* ===== FORMAT ===== */
+/* ===== CANDLES, TIMEFRAMES, WHALES ===== */
+const TFS=[{k:'1M',g:60,n:90,t:'1 MINUTE CANDLES'},{k:'5M',g:300,n:96,t:'5 MINUTE CANDLES'},{k:'1H',g:3600,n:96,t:'1 HOUR CANDLES'},{k:'30D',g:86400,n:30,t:'30 DAY CANDLES'},{k:'90D',g:86400,n:90,t:'90 DAY CANDLES'}];
+S.tf=4;S.tfData={};S.series=null;S.whaleN=0;
+const WHALE={BTC:100000,ETH:100000,SOL:60000,XRP:60000,BNB:60000,DOGE:40000,LTC:40000,ADA:40000,LINK:40000};
+const WHALE_SVG='<svg viewBox="0 0 64 28" width="42" height="18"><path d="M3 16C5 9 15 6 28 7C40 8 50 12 57 15L62 8L60 16L62 24L57 17C48 21 38 25 26 25C14 25 5 22 3 16Z" fill="#3d5f8a"/><path d="M5 18C12 23 24 24 34 22C42 21 50 19 55 17C46 20 36 22 26 22C16 22 9 21 5 18Z" fill="#8fb3d9"/><path d="M24 19C20 24 18 27 21 28C25 27 28 23 29 20Z" fill="#2c4668"/><circle cx="9" cy="15" r="1.1" fill="#fff"/></svg>';
+function buildTF(){
+ const e=$('tf');e.innerHTML='';
+ TFS.forEach((t,i)=>{const s=document.createElement('span');s.textContent=t.k;s.className=i===S.tf?'on':'';s.onclick=()=>{S.tf=i;buildTF();loadTF()};e.appendChild(s)});
+}
+async function loadTF(){
+ const c=COINS[S.cur],idx=S.tf,t=TFS[idx],card=$('chartwrap').parentNode;
+ card.setAttribute('data-t',t.t);
+ const key=c.sym+t.k,cached=S.tfData[key];
+ if(cached&&Date.now()-cached.at<25000){S.series=cached.p;redraw();return}
+ try{
+  const r=await fetch('https://api.exchange.coinbase.com/products/'+c.sym+'-USD/candles?granularity='+t.g);
+  if(!r.ok)throw 0;
+  const j=await r.json();
+  if(!Array.isArray(j)||j.length<3)throw 0;
+  if(c.sym!==COINS[S.cur].sym||idx!==S.tf)return;
+  const p=j.slice().reverse().map(x=>({l:x[1],h:x[2],o:x[3],c:x[4]})).slice(-t.n);
+  S.tfData[key]={p:p,at:Date.now()};S.series=p;
+ }catch(e){S.series=null;card.setAttribute('data-t',t.k+' CANDLES UNAVAILABLE · SHOWING LINE')}
+ redraw();
+}
+function redraw(){
+ const c=COINS[S.cur],px=S.live[c.sym];
+ if(S.series&&S.series.length>2){
+  const cs=S.series.map(k=>({o:k.o,h:k.h,l:k.l,c:k.c}));
+  if(px){const k=cs[cs.length-1];k.c=px;if(px>k.h)k.h=px;if(px<k.l)k.l=px}
+  drawCandles(cs);
+ }else if(S.hist[c.sym]){
+  const h=S.hist[c.sym].slice(-90);if(px)h[h.length-1]=px;draw(h);
+ }
+}
+function drawCandles(cs){
+ const c=$('chart'),d=window.devicePixelRatio||1;
+ c.width=c.clientWidth*d;c.height=c.clientHeight*d;
+ const x=c.getContext('2d');x.scale(d,d);
+ const w=c.clientWidth,hh=c.clientHeight;
+ let mn=Infinity,mx=-Infinity;
+ cs.forEach(k=>{if(k.l<mn)mn=k.l;if(k.h>mx)mx=k.h});
+ const Y=v=>hh-(v-mn)/(mx-mn||1)*(hh-16)-8;
+ x.strokeStyle='rgba(0,229,255,.12)';x.lineWidth=1;
+ for(let i=1;i<5;i++){x.beginPath();x.moveTo(0,hh*i/5);x.lineTo(w,hh*i/5);x.stroke()}
+ const step=w/cs.length,bw=Math.max(1.5,step*.62);
+ cs.forEach((k,i)=>{
+  const up=k.c>=k.o,col=up?'#00ff9d':'#ff3b5c',cx=i*step+step/2;
+  x.strokeStyle=col;x.fillStyle=col;x.lineWidth=1;x.shadowColor=col;x.shadowBlur=6;
+  x.beginPath();x.moveTo(cx,Y(k.h));x.lineTo(cx,Y(k.l));x.stroke();
+  const top=Y(Math.max(k.o,k.c)),bot=Y(Math.min(k.o,k.c));
+  x.fillRect(cx-bw/2,top,bw,Math.max(1,bot-top));
+ });
+ x.shadowBlur=0;
+}
+function money(v){return v>=1e6?'$'+(v/1e6).toFixed(2)+'M':'$'+Math.round(v/1000)+'K'}
+function whaleBuy(sym,usd){
+ if(COINS[S.cur].sym!==sym)return;
+ const w=$('chartwrap');
+ if(w.querySelectorAll('.whale').length>=4)return;
+ const e=document.createElement('div');e.className='whale';
+ e.style.top=(6+(S.whaleN++%3)*22)+'px';
+ e.innerHTML=WHALE_SVG+'<b>+'+money(usd)+'</b>';
+ w.appendChild(e);setTimeout(()=>e.remove(),7200);
+}
+$('price').onclick=()=>whaleBuy(COINS[S.cur].sym,1250000);
+ /* ===== FORMAT ===== */
 function fmt(n){return '$'+n.toLocaleString(undefined,{maximumFractionDigits:n<1?5:n<100?3:2,minimumFractionDigits:n<1?4:2})}
 
 /* ===== TABS ===== */
@@ -305,7 +382,7 @@ function render(px,prev){
  if(Date.now()-S.lastDraw>3000){
   S.lastDraw=Date.now();
   $('why').innerHTML=a.why.map(t=>'<li>'+t+'</li>').join('');
-  draw(h.slice(-90).map((x,i,arr)=>i===arr.length-1?px:x));
+    redraw();
  }
 }
 
@@ -369,6 +446,7 @@ async function select(){
   const bt=S.bt[c.sym];
   S.lastDraw=0;
   render(S.live[c.sym]||h[h.length-1]);
+   loadTF(); 
   $('btline').textContent=bt.buys?('BACKTEST: '+bt.buys+' buy signals in 120 days, '+bt.wins+' rose within 3 days ('+Math.round(bt.wins/bt.buys*100)+'%), average '+(bt.avg>=0?'+':'')+bt.avg.toFixed(1)+'%'):'BACKTEST: no buy signals fired in the last 120 days';
  }catch(e){$('why').innerHTML='<li>Could not load history. Check your connection and reopen.</li>'}
  showNews();
@@ -422,10 +500,12 @@ async function select(){
 
 /* ===== START ===== */
 buildTabs();
+ buildTF();
 select();
 loadNews();
 connect();
 setInterval(loadNews,300000);
+ setInterval(()=>{if(TFS[S.tf].g&&TFS[S.tf].g<=3600)loadTF()},30000);
 </script>
 </body>
 </html>
