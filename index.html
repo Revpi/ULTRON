@@ -59,7 +59,8 @@ li::marker{color:var(--cyan)}
 .bt{margin-top:6px;font-size:11px;letter-spacing:.08em;color:var(--dim);line-height:1.6}
 .foot{text-align:center;font-size:10px;color:var(--dim);margin:18px 0;line-height:1.6}
 .buy{color:var(--green)}.hold{color:var(--amber)}.avoid{color:var(--red)}
-#motionbtn{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:9;padding:10px 18px;border:1px solid var(--cyan);background:rgba(2,4,10,.85);color:var(--cyan);font:11px ui-monospace,monospace;letter-spacing:.25em;border-radius:3px;box-shadow:0 0 14px rgba(0,229,255,.45)}
+.news a small{display:flex;justify-content:space-between;gap:10px}
+ #motionbtn{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:9;padding:10px 18px;border:1px solid var(--cyan);background:rgba(2,4,10,.85);color:var(--cyan);font:11px ui-monospace,monospace;letter-spacing:.25em;border-radius:3px;box-shadow:0 0 14px rgba(0,229,255,.45)}
 </style>
 </head>
 <body>
@@ -326,6 +327,9 @@ function draw(p){
 }
 
 /* ===== NEWS + MOOD ===== */
+ function ts(d){if(!d)return 0;const s=d.includes('T')?d:d.replace(' ','T')+'Z';const t=Date.parse(s);return isNaN(t)?0:t}
+function age(d){const t=ts(d);return t?Date.now()-t:0}
+function ago(d){const t=ts(d);if(!t)return 'date unknown';return new Date(t).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PST'}
 const POS=['surge','rally','soar','jump','gain','adopt','approve','inflow','record','bullish','upgrade','win','rise','breakout'];
 const NEG=['crash','plunge','drop','fall','hack','ban','lawsuit','sell-off','selloff','outflow','bearish','fear','scam','liquidat','probe','slump'];
 async function loadNews(){
@@ -335,9 +339,10 @@ async function loadNews(){
   try{
    const r=await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(f[0]));
    const j=await r.json();
-   (j.items||[]).slice(0,10).forEach(i=>out.push({t:i.title,l:i.link,s:f[1]}));
+    (j.items||[]).slice(0,10).forEach(i=>out.push({t:i.title,l:i.link,s:f[1],d:i.pubDate}));
   }catch(e){}
  }
+ out.sort((a,b)=>ts(b.d)-ts(a.d));
  S.news=out;showNews();
 }
 function showNews(){
@@ -348,10 +353,10 @@ function showNews(){
  const general=items.length<3;
  if(general)items=S.news;
  let m=0;
- items.forEach(n=>{const t=n.t.toLowerCase();POS.forEach(w=>{if(t.includes(w))m++});NEG.forEach(w=>{if(t.includes(w))m--})});
+  items.forEach(n=>{if(ts(n.d)&&age(n.d)>172800000)return;const t=n.t.toLowerCase();POS.forEach(w=>{if(t.includes(w))m++});NEG.forEach(w=>{if(t.includes(w))m--})});
  const mood=m>1?'POSITIVE':m<-1?'NEGATIVE':'MIXED';
  $('newsmood').textContent='NEWS MOOD'+(general?' (MARKET WIDE)':'')+': '+mood+' ('+(m>0?'+':'')+m+')';
- $('news').innerHTML=items.slice(0,8).map(n=>'<a href="'+n.l+'" target="_blank" rel="noopener">'+n.t+'<small>'+n.s+'</small></a>').join('');
+  $('news').innerHTML=items.slice(0,8).map(n=>{const old=ts(n.d)&&age(n.d)>86400000;return '<a href="'+n.l+'" target="_blank" rel="noopener">'+n.t+'<small><span>'+n.s+'</span><span style="color:#ff5a6e">'+ago(n.d)+(old?' · OLD':'')+'</span></small></a>'}).join('');
 }
 
 /* ===== SELECT A COIN ===== */
